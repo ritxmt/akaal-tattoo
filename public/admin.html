@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Akaal Tattoo Admin</title>
+<style>
+body{margin:0 auto;max-width:980px;padding:20px;background:#0A0A0A;color:#fff;font:15px/1.5 system-ui,sans-serif}
+h1{font-size:22px}a{color:#fff}
+input,select,button{background:#1B1B1B;color:#fff;border:1px solid #333;border-radius:6px;padding:9px 11px;font:inherit;margin:3px 3px 3px 0}
+button{cursor:pointer;background:#fff;color:#0A0A0A;border:0;font-weight:600}
+.tabs button{background:#1B1B1B;color:#fff;border:1px solid #333}.tabs button.on{background:#fff;color:#0A0A0A}
+.card{background:#141414;border:1px solid #262626;border-radius:10px;padding:14px;margin:12px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.sub{color:#999;font-size:13px}
+.msg{padding:6px 10px;margin:4px 0;border-radius:8px;max-width:80%}.msg.visitor{background:#333}.msg.artist{background:#000;border:1px solid #333;margin-left:auto}
+</style></head><body>
+<script>
+let key=sessionStorage.getItem('k')||'',tab='Requests';
+const tabs=['Requests','Chats','Designs'],CATS=['Black & Grey','Realism','Minimal','Traditional','Custom Designs'];
+function el(t,a={},...c){const e=document.createElement(t);for(const k in a){if(k==='on')for(const v in a.on)e.addEventListener(v,a.on[v]);else e[k]=a[k]}c.flat().forEach(x=>e.append(x));return e}
+async function api(p,o={}){const r=await fetch('/api/'+p,{...o,headers:{'Content-Type':'application/json','x-admin-key':key},body:o.body&&JSON.stringify(o.body)});
+ if(r.status===401){sessionStorage.removeItem('k');key='';login();throw 0}
+ const j=await r.json();if(!r.ok)throw new Error(j.error||'Error');return j}
+function login(){document.body.replaceChildren(el('h1',{textContent:'Akaal Tattoo Admin'}),el('form',{on:{submit:e=>{e.preventDefault();key=e.target.k.value;sessionStorage.setItem('k',key);start()}}},el('input',{name:'k',type:'password',placeholder:'Admin password'}),el('button',{textContent:'Login'})))}
+function start(){const main=el('div');document.body.replaceChildren(el('h1',{textContent:'Akaal Tattoo Admin'}),el('div',{className:'tabs'},tabs.map(t=>el('button',{textContent:t,className:t===tab?'on':'',on:{click:()=>{tab=t;start()}}}))),main);
+ ({Requests:reqs,Chats:chats,Designs:designs})[tab](main).catch(e=>{if(e)main.textContent=e.message})}
+async function reqs(m){const l=await api('admin/appointments');if(!l.length)m.textContent='No requests yet.';
+ l.forEach(a=>{const st=el('select',{on:{change:()=>api('admin/appointments/'+a.id,{method:'PATCH',body:{status:st.value}})}},['new','confirmed','done','cancelled'].map(v=>el('option',{value:v,textContent:v})));st.value=a.status;
+  m.append(el('div',{className:'card'},el('b',{textContent:a.name}),' · ',el('a',{href:'tel:'+a.phone,textContent:a.phone}),el('div',{className:'sub',textContent:[a.style,a.date,a.email,a.created_at].filter(Boolean).join(' · ')}),el('p',{textContent:a.description}),st,el('button',{textContent:'Delete',on:{click:async()=>{if(confirm('Delete this request?')){await api('admin/appointments/'+a.id,{method:'DELETE'});start()}}}})))})}
+async function chats(m){const l=await api('admin/chats');if(!l.length)m.textContent='No chats yet.';
+ l.forEach(c=>{const i=el('input',{placeholder:'Reply…'});
+  m.append(el('div',{className:'card'},el('b',{textContent:c.name}),' · ',el('a',{href:'tel:'+c.phone,textContent:c.phone}),c.messages.map(x=>el('div',{className:'msg '+x.sender,textContent:x.text})),el('form',{className:'row',on:{submit:async e=>{e.preventDefault();if(!i.value.trim())return;await api('admin/chats/'+c.token+'/reply',{method:'POST',body:{text:i.value}});start()}}},i,el('button',{textContent:'Send'}))))})}
+function shrink(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};im.onerror=no;im.src=URL.createObjectURL(f)})}
+async function designs(m){
+ const t=el('input',{placeholder:'Title'}),c=el('select',{},CATS.map(v=>el('option',{textContent:v}))),p=el('input',{placeholder:'Price e.g. ₹5,000'}),s=el('input',{placeholder:'Size e.g. 4 × 6 in'}),f=el('input',{type:'file',accept:'image/*'});
+ m.append(el('form',{className:'card',on:{submit:async e=>{e.preventDefault();if(!f.files[0])return alert('Choose a photo');try{await api('admin/tattoos',{method:'POST',body:{title:t.value,category:c.value,price:p.value,size:s.value,image:await shrink(f.files[0])}});start()}catch(x){alert(x.message)}}}},el('b',{textContent:'Add a design '}),t,c,p,s,f,el('button',{textContent:'Add'})));
+ const l=await(await fetch('/api/tattoos')).json();
+ l.forEach(d=>{const T=el('input',{value:d.title}),C=el('select',{},CATS.map(v=>el('option',{textContent:v}))),P=el('input',{value:d.price}),S=el('input',{value:d.size});C.value=d.category;
+  m.append(el('div',{className:'card row'},el('img',{src:d.image,width:70,height:88,style:'object-fit:cover;border-radius:6px'}),T,C,P,S,el('button',{textContent:'Save',on:{click:async()=>{await api('admin/tattoos/'+d.id,{method:'PATCH',body:{title:T.value,category:C.value,price:P.value,size:S.value}});alert('Saved')}}}),el('button',{textContent:'Delete',on:{click:async()=>{if(confirm('Delete this design?')){await api('admin/tattoos/'+d.id,{method:'DELETE'});start()}}}})))})}
+key?start():login();
+</script></body></html>
